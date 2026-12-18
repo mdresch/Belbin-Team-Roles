@@ -1,462 +1,289 @@
 # utils.py
-import google.generativeai as genai
+"""LLM calls for category, Belbin role and tone classification.
+
+Backends: Claude (Anthropic), a local OpenAI-compatible server such as Ollama,
+and Gemini (google-genai). Pick one with LLM_BACKEND in config.py or the
+LLM_BACKEND environment variable: "claude", "ollama", "gemini" or "auto".
+"auto" uses Claude if a key is set, else Ollama if the server answers, else Gemini.
+
+Clients are created on first use, so importing this module makes no network
+calls and downloads nothing.
+"""
 import json
 import logging
-import time
 import os
 import sys
-from openai import OpenAI # Client class
-import openai # <<< ADDED: Main library for exception types
-import requests # For local server check
+import time
 
-# --- Configuration Import ---
-# Ensure logging is minimally configured BEFORE the first potential error log
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+from prompts import FIRST_LEVEL_PROMPT, BELBIN_ROLE_PROMPTS, SYNONYM_PROMPT, TONE_PROMPT
 
-print("DEBUG: utils.py attempting to import from config...") # Add debug print
+logger = logging.getLogger(__name__)
 
 try:
-    # Import config module directly
     import config
-    print("DEBUG: utils.py successfully imported 'config' module.")
-
-    # Access variables via attributes, using getattr for optional ones
-    DELAY_SECONDS = config.DELAY_SECONDS
-    MAX_RETRIES = config.MAX_RETRIES
-    GOOGLE_MODEL_NAME = config.GOOGLE_MODEL_NAME
-
-    # Access local LLM vars defensively
-    LOCAL_LLM_URL = getattr(config, 'LOCAL_LLM_URL', None)
-    LOCAL_LLM_MODEL_NAME = getattr(config, 'LOCAL_LLM_MODEL_NAME', None)
-    LOCAL_LLM_API_KEY = getattr(config, 'LOCAL_LLM_API_KEY', 'ollama') # Default API key
-
-    LOCAL_MODEL_CONFIGURED = bool(LOCAL_LLM_URL and LOCAL_LLM_MODEL_NAME)
-
-    # Anthropic Claude (optional). Takes priority over local/Gemini when configured.
-    ANTHROPIC_API_KEY = getattr(config, 'ANTHROPIC_API_KEY', None) or os.environ.get('ANTHROPIC_API_KEY')
-    ANTHROPIC_MODEL_NAME = getattr(config, 'ANTHROPIC_MODEL_NAME', 'claude-sonnet-5-5')
-    print(f"DEBUG: utils.py accessed config variables. LOCAL_MODEL_CONFIGURED={LOCAL_MODEL_CONFIGURED}")
-    if LOCAL_MODEL_CONFIGURED:
-        print(f"DEBUG: Local LLM URL: {LOCAL_LLM_URL}, Model: {LOCAL_LLM_MODEL_NAME}")
-    else:
-        print("DEBUG: Local LLM not configured or variables missing in config.py.")
-
-    # Access Optional Fine-tuning Vars if needed later
-    # FINE_TUNED_MODEL_PATH = getattr(config, 'FINE_TUNED_MODEL_PATH', None)
-    # ... etc.
-
 except ImportError:
-    # This catches if 'config.py' itself cannot be found
-    logging.critical(f"CRITICAL: utils.py failed to import the 'config' module. Check if config.py exists. Exiting.")
-    print(f"CRITICAL: utils.py failed to import the 'config' module. Check if config.py exists. Exiting.")
-    sys.exit(1)
-except AttributeError as e:
-    # This catches if a REQUIRED variable (like DELAY_SECONDS) is missing
-    logging.critical(f"CRITICAL: utils.py failed to access required attribute from config module: {e}. Exiting.")
-    print(f"CRITICAL: utils.py failed to access required attribute from config module: {e}. Exiting.")
-    sys.exit(1)
-except Exception as e:
-    # Catch any other unexpected errors during config access
-    logging.critical(f"CRITICAL: Unexpected error accessing config variables in utils.py: {e}", exc_info=True)
-    print(f"CRITICAL: Unexpected error accessing config variables in utils.py: {e}")
+    logger.critical("config.py not found. Copy config.example.py to config.py and fill it in.")
     sys.exit(1)
 
 
-# --- Import prompts safely ---
-print("DEBUG: utils.py attempting to import from prompts...")
-try:
-    from prompts import FIRST_LEVEL_PROMPT, BELBIN_ROLE_PROMPTS, SYNONYM_PROMPT, TONE_PROMPT
-    print("DEBUG: utils.py successfully imported prompts.")
-except ImportError as e:
-    logging.critical(f"CRITICAL: utils.py failed to import required names from prompts.py: {e}. Exiting.")
-    print(f"CRITICAL: utils.py failed to import required names from prompts.py: {e}. Exiting.")
-    sys.exit(1)
-
-# <<< REMOVED DUPLICATE PROMPT IMPORT BLOCK >>>
-
-# --- Optional dependencies (Transformers/PyTorch) ---
-# ... (Keep this section if you still have the unused fine-tuning/sentiment functions) ...
-try:
-    from transformers import pipeline, AutoModelForSequenceClassification, AutoTokenizer
-    import torch
-    import numpy as np
-    transformers_available = True
-except ImportError:
-    transformers_available = False
-    logging.warning("Transformers or PyTorch not installed. Fine-tuned model and pretrained sentiment analysis features will be disabled.")
-
-# --- Initialize Optional Components ---
-# ... (Keep sentiment_pipeline init if needed) ...
-sentiment_pipeline = None
-if transformers_available:
-     try:
-         sentiment_pipeline = pipeline("sentiment-analysis", model="distilbert-base-uncased-finetuned-sst-2-english")
-         logging.info("Initialized general sentiment pipeline.")
-     except Exception as e:
-         logging.warning(f"Could not load general sentiment pipeline: {e}")
-         sentiment_pipeline = None
-
-# ... (Keep fine-tuned model components init if needed) ...
-tokenizer = None
-model = None
-label_map_global = {}
-inverted_label_map = {}
-model_loaded = False
-# ... (Keep load_fine_tuned_model function if needed) ...
+def _cfg(name, default=None, env=None):
+    """Environment variable wins over config.py, which wins over the default."""
+    value = os.environ.get(env or name)
+    if value not in (None, ""):
+        return value
+    return getattr(config, name, default)
 
 
-# --- ADD Local LLM Client Initialization ---
-# (Code is same as before, relies on variables defined above)
-local_client = None
-local_model_available = False
-if LOCAL_MODEL_CONFIGURED:
-    try:
-        ping_url = LOCAL_LLM_URL.replace("/v1", "")
-        try:
-            # Uses 'requests' library (import added at top)
-            response = requests.get(ping_url, timeout=3) # Increased timeout slightly
-            response.raise_for_status() # Raise HTTPError for bad responses (4xx or 5xx)
-            logging.info(f"Local LLM server appears reachable at {ping_url}")
-            local_client = OpenAI(
-                base_url=LOCAL_LLM_URL,
-                api_key=LOCAL_LLM_API_KEY,
-            )
-            local_model_available = True
-            logging.info(f"Initialized OpenAI client for local LLM: {LOCAL_LLM_URL}, Model: {LOCAL_LLM_MODEL_NAME}")
-        except requests.exceptions.RequestException as e:
-             logging.error(f"Local LLM server unreachable or returned error at {ping_url}: {e}. Local model calls disabled.")
-             local_model_available = False
-    except Exception as e:
-        logging.error(f"Failed to initialize local LLM client: {e}", exc_info=True)
-        local_model_available = False
-# --- End Local LLM Client Initialization ---
+DELAY_SECONDS = float(_cfg("DELAY_SECONDS", 2))
+MAX_RETRIES = int(_cfg("MAX_RETRIES", 3))
+
+ANTHROPIC_API_KEY = _cfg("ANTHROPIC_API_KEY")
+ANTHROPIC_MODEL_NAME = _cfg("ANTHROPIC_MODEL_NAME", "claude-sonnet-5-5")
+
+LOCAL_LLM_URL = _cfg("LOCAL_LLM_URL")
+LOCAL_LLM_MODEL_NAME = _cfg("LOCAL_LLM_MODEL_NAME")
+LOCAL_LLM_API_KEY = _cfg("LOCAL_LLM_API_KEY", "ollama")
+
+GOOGLE_API_KEY = _cfg("GOOGLE_API_KEY")
+GOOGLE_MODEL_NAME = _cfg("GOOGLE_MODEL_NAME", "gemini-helium")
+
+LLM_BACKEND = str(_cfg("LLM_BACKEND", "auto")).lower()
+BACKENDS = ("claude", "ollama", "gemini")
+
+SYSTEM_PROMPT = "You are an expert assistant. Respond ONLY in the requested format."
+ERROR_LABELS = {"JSONERROR", "APIERROR", "SAFETY_BLOCKED", "LOCAL_API_ERROR", "PROCESSERROR", "FATALERROR"}
 
 
-# --- API Calling Functions ---
+# --- Clients (created lazily) ---
 
-# call_gemini_api remains the same as previously corrected version
-def call_gemini_api(prompt_template, sentence, model_name=GOOGLE_MODEL_NAME, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
-    # ... (function body) ...
-    retries = 0
-    current_delay = delay
-    try:
-        formatted_prompt = prompt_template.format(sentence=sentence)
-    except KeyError:
-        logging.error(f"Prompt template missing '{{sentence}}' placeholder: {prompt_template[:100]}...")
-        return None, "PROMPT_FORMAT_ERROR" # Return error type
-    except Exception as fmt_err:
-         logging.error(f"Error formatting prompt: {fmt_err}")
-         return None, "PROMPT_FORMAT_ERROR" # Return error type
-
-    logging.debug(f"Calling Gemini API. Retry {retries}/{max_retries}. Prompt: {formatted_prompt[:200]}...")
-
-    while retries < max_retries:
-        try:
-            model_instance = genai.GenerativeModel(model_name)
-            response = model_instance.generate_content(formatted_prompt)
-
-            # --- Enhanced Response Checking ---
-            finish_reason = "UNKNOWN"
-            block_reason = None
-            safety_ratings = []
-            try:
-                if response.candidates:
-                    candidate = response.candidates[0]
-                    finish_reason = candidate.finish_reason.name
-                    if hasattr(candidate, 'safety_ratings'):
-                         safety_ratings = candidate.safety_ratings
-                if hasattr(response, 'prompt_feedback') and response.prompt_feedback.block_reason:
-                    block_reason = response.prompt_feedback.block_reason.name
-                    finish_reason = f"BLOCKED_{block_reason}"
-            except (AttributeError, IndexError, ValueError) as resp_err:
-                 logging.warning(f"Could not fully parse response metadata: {resp_err}")
-
-            if block_reason:
-                logging.error(f"Gemini API call blocked for prompt. Reason: {block_reason}. Prompt: {formatted_prompt[:200]}...")
-                return None, "SAFETY_BLOCKED_PROMPT"
-            if finish_reason == "SAFETY":
-                logging.warning(f"Gemini response finished due to SAFETY. Ratings: {safety_ratings}. Prompt: {formatted_prompt[:200]}...")
-                return None, "SAFETY_BLOCKED_RESPONSE"
-            if finish_reason not in ["STOP", "MAX_TOKENS"]:
-                 logging.warning(f"Gemini response finished with unexpected reason: {finish_reason}. Prompt: {formatted_prompt[:200]}...")
-
-            try:
-                if not response.parts:
-                     logging.warning(f"Gemini response has no parts (finish_reason: {finish_reason}). Returning empty text.")
-                     return None, "EMPTY_RESPONSE"
-                response_text = response.text
-                logging.debug(f"Gemini API Raw Response: {response_text}")
-                return response_text, "SUCCESS"
-            except ValueError as e:
-                 logging.error(f"Error accessing response.text (finish_reason: {finish_reason}, block_reason: {block_reason}): {e}")
-                 if block_reason: return None, f"SAFETY_BLOCKED_{block_reason}"
-                 if finish_reason == "SAFETY": return None, "SAFETY_BLOCKED_RESPONSE"
-                 return None, "ACCESS_ERROR"
-            except Exception as text_err:
-                 logging.error(f"Unexpected error accessing response.text: {text_err}")
-                 return None, "ACCESS_ERROR"
-
-        except Exception as api_err:
-            retries += 1
-            logging.warning(f"Gemini API Error/Exception (Attempt {retries}/{max_retries}): {api_err}")
-            is_rate_limit = "429" in str(api_err)
-            if retries >= max_retries:
-                logging.error(f"Max retries exceeded for API call. Prompt: {formatted_prompt[:200]}...")
-                return None, "API_MAX_RETRIES"
-            sleep_time = current_delay * (1.5 ** (retries - 1))
-            sleep_time *= (1 + (0.4 * (time.time() % 1) - 0.2))
-            sleep_time = max(1, sleep_time)
-            if is_rate_limit:
-                 sleep_time = max(sleep_time, 5)
-                 logging.warning(f"Rate limit likely hit. Retrying in {sleep_time:.2f} seconds.")
-            else:
-                 logging.info(f"Retrying in {sleep_time:.2f} seconds.")
-            time.sleep(sleep_time)
-    return None, "UNKNOWN_API_FAILURE"
+_clients = {}
 
 
-# call_local_llm_api includes the corrected exception handling
-def call_local_llm_api(prompt_template, sentence, model_name=LOCAL_LLM_MODEL_NAME, max_retries=MAX_RETRIES, delay=0.5):
-    """Calls the local LLM API (OpenAI compatible) with retries."""
-    if not local_model_available or not local_client:
-        logging.error("Attempted to call local LLM, but client is not available/configured.")
-        return None, "LOCAL_MODEL_UNAVAILABLE"
-
-    retries = 0
-    current_delay = delay
-    try:
-        formatted_prompt = prompt_template.format(sentence=sentence)
-    except KeyError:
-        logging.error(f"Local LLM prompt template missing '{{sentence}}' placeholder: {prompt_template[:100]}...")
-        return None, "PROMPT_FORMAT_ERROR"
-    except Exception as fmt_err:
-        logging.error(f"Error formatting local LLM prompt: {fmt_err}")
-        return None, "PROMPT_FORMAT_ERROR"
-
-    logging.debug(f"Calling Local LLM API. Retry {retries}/{max_retries}. Model: {model_name}. Prompt: {formatted_prompt[:200]}...")
-
-    while retries < max_retries:
-        try:
-            response = local_client.chat.completions.create(
-                messages=[
-                    {"role": "system", "content": "You are an expert assistant. Respond ONLY in the requested format."},
-                    {"role": "user", "content": formatted_prompt}
-                ],
-                model=model_name,
-                max_tokens=1000, # Reduced max_tokens
-                temperature=0.6,
-            )
-            if response.choices and response.choices[0].message and response.choices[0].message.content:
-                response_text = response.choices[0].message.content
-                logging.debug(f"Local LLM API Raw Response: {response_text}")
-                return response_text, "SUCCESS"
-            else:
-                logging.warning(f"Local LLM response structure unexpected or content empty. Choices: {response.choices}")
-                raise ValueError("Empty or invalid response structure")
-
-        except Exception as api_err:
-            retries += 1
-            logging.warning(f"Local LLM API Error (Attempt {retries}/{max_retries}): {api_err}")
-            if retries >= max_retries:
-                logging.error(f"Max retries exceeded for Local LLM call. Prompt: {formatted_prompt[:200]}...")
-                # --- CORRECTED EXCEPTION CHECK ---
-                # Check specific errors using the imported 'openai' module name
-                if isinstance(api_err, openai.APIConnectionError):
-                    return None, "LOCAL_MODEL_CONNECTION_ERROR"
-                elif isinstance(api_err, openai.NotFoundError):
-                     return None, "LOCAL_MODEL_NOT_FOUND"
-                # --- END CORRECTED ---
-                return None, "LOCAL_MODEL_API_ERROR" # Fallback generic error
-
-            sleep_time = current_delay * (1.5 ** (retries - 1))
-            sleep_time = max(0.5, sleep_time)
-            logging.info(f"Retrying local LLM call in {sleep_time:.2f} seconds.")
-            time.sleep(sleep_time)
-
-    return None, "LOCAL_MODEL_UNKNOWN_FAILURE"
-
-
-
-# --- Anthropic Claude client ---
-claude_client = None
-if ANTHROPIC_API_KEY:
-    try:
+def _claude():
+    if "claude" not in _clients:
         import anthropic
-        claude_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-        logging.info(f"Initialized Anthropic client, Model: {ANTHROPIC_MODEL_NAME}")
-    except Exception as e:
-        logging.error(f"Failed to initialize Anthropic client: {e}", exc_info=True)
-        claude_client = None
+        _clients["claude"] = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+    return _clients["claude"]
 
 
-def call_claude_api(prompt_template, sentence, model_name=None, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
-    """Calls the Anthropic Messages API with retries. Returns (text, status_code)."""
-    if not claude_client:
-        return None, "CLAUDE_UNAVAILABLE"
-    model_name = model_name or ANTHROPIC_MODEL_NAME
+def _ollama():
+    if "ollama" not in _clients:
+        from openai import OpenAI
+        _clients["ollama"] = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_API_KEY)
+    return _clients["ollama"]
+
+
+def _gemini():
+    if "gemini" not in _clients:
+        from google import genai
+        _clients["gemini"] = genai.Client(api_key=GOOGLE_API_KEY)
+    return _clients["gemini"]
+
+
+def _ollama_reachable():
+    if not (LOCAL_LLM_URL and LOCAL_LLM_MODEL_NAME):
+        return False
     try:
-        formatted_prompt = prompt_template.format(sentence=sentence)
-    except Exception as fmt_err:
-        logging.error(f"Error formatting Claude prompt: {fmt_err}")
+        import requests
+        requests.get(LOCAL_LLM_URL.replace("/v1", ""), timeout=3).raise_for_status()
+        return True
+    except Exception as e:
+        logger.warning(f"Local LLM server at {LOCAL_LLM_URL} not reachable: {e}")
+        return False
+
+
+_resolved_backend = None
+
+
+def active_backend():
+    """Returns (backend, model_name) that call_llm will use."""
+    global _resolved_backend
+    if _resolved_backend is None:
+        if LLM_BACKEND in BACKENDS:
+            _resolved_backend = LLM_BACKEND
+        elif ANTHROPIC_API_KEY:
+            _resolved_backend = "claude"
+        elif _ollama_reachable():
+            _resolved_backend = "ollama"
+        else:
+            _resolved_backend = "gemini"
+        logger.info(f"LLM backend: {_resolved_backend} ({model_name(_resolved_backend)})")
+    return _resolved_backend, model_name(_resolved_backend)
+
+
+def model_name(backend):
+    return {"claude": ANTHROPIC_MODEL_NAME, "ollama": LOCAL_LLM_MODEL_NAME, "gemini": GOOGLE_MODEL_NAME}[backend]
+
+
+# --- One call per backend; each returns the response text or raises ---
+
+def _call_claude(prompt):
+    response = _claude().messages.create(
+        model=ANTHROPIC_MODEL_NAME, max_tokens=1000, system=SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    if response.stop_reason == "refusal":
+        raise _Blocked("refusal")
+    return "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+
+
+def _call_ollama(prompt):
+    response = _ollama().chat.completions.create(
+        model=LOCAL_LLM_MODEL_NAME, max_tokens=1000, temperature=0,
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
+    )
+    return response.choices[0].message.content if response.choices else ""
+
+
+def _call_gemini(prompt):
+    from google.genai import types
+    response = _gemini().models.generate_content(
+        model=GOOGLE_MODEL_NAME, contents=prompt,
+        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0),
+    )
+    feedback = getattr(response, "prompt_feedback", None)
+    if feedback is not None and getattr(feedback, "block_reason", None):
+        raise _Blocked(str(feedback.block_reason))
+    return response.text or ""
+
+
+class _Blocked(Exception):
+    pass
+
+
+_CALLERS = {"claude": _call_claude, "ollama": _call_ollama, "gemini": _call_gemini}
+
+
+def call_llm(prompt_template, sentence, delay=DELAY_SECONDS, max_retries=MAX_RETRIES, **_ignored):
+    """Formats the prompt and calls the active backend with retries.
+
+    Returns (text, status) where status is "SUCCESS", "SAFETY_BLOCKED",
+    "PROMPT_FORMAT_ERROR" or "<BACKEND>_API_ERROR".
+    """
+    try:
+        prompt = prompt_template.format(sentence=sentence)
+    except Exception as e:
+        logger.error(f"Error formatting prompt: {e}")
         return None, "PROMPT_FORMAT_ERROR"
 
-    retries = 0
-    while retries < max_retries:
+    backend, _ = active_backend()
+    caller = _CALLERS[backend]
+    for attempt in range(1, max_retries + 1):
         try:
-            response = claude_client.messages.create(
-                model=model_name,
-                max_tokens=1000,
-                system="You are an expert assistant. Respond ONLY in the requested format.",
-                messages=[{"role": "user", "content": formatted_prompt}],
-            )
-            if response.stop_reason == "refusal":
-                return None, "SAFETY_BLOCKED"
-            text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+            text = caller(prompt)
             if text:
                 return text, "SUCCESS"
-            raise ValueError("Empty response from Claude")
-        except Exception as api_err:
-            retries += 1
-            logging.warning(f"Claude API Error (Attempt {retries}/{max_retries}): {api_err}")
-            if retries >= max_retries:
-                return None, "CLAUDE_API_ERROR"
-            time.sleep(max(0.5, delay * (1.5 ** (retries - 1))))
-    return None, "CLAUDE_API_ERROR"
+            raise ValueError("empty response")
+        except _Blocked as e:
+            logger.warning(f"{backend} blocked the request: {e}")
+            return None, "SAFETY_BLOCKED"
+        except Exception as e:
+            logger.warning(f"{backend} API error (attempt {attempt}/{max_retries}): {e}")
+            if attempt == max_retries:
+                return None, f"{backend.upper()}_API_ERROR"
+            wait = max(0.5, delay * (1.5 ** (attempt - 1)))
+            if "429" in str(e):
+                wait = max(wait, 5)
+            time.sleep(wait)
+    return None, f"{backend.upper()}_API_ERROR"
 
 
-def call_llm(prompt_template, sentence, delay=DELAY_SECONDS, max_retries=MAX_RETRIES, allow_local=True):
-    """Routes to Claude if configured, else local LLM (if allowed and up), else Gemini."""
-    if claude_client:
-        return call_claude_api(prompt_template, sentence, delay=delay, max_retries=max_retries)
-    if allow_local and local_model_available:
-        return call_local_llm_api(prompt_template, sentence, max_retries=max_retries)
-    return call_gemini_api(prompt_template, sentence, delay=delay, max_retries=max_retries)
+# --- Parsing helpers ---
 
-
-# parse_json_response remains the same
 def parse_json_response(response_text):
-    # ... (function body) ...
+    """Parses a JSON object from model output, tolerating ```json fences and surrounding text."""
     if not response_text:
-        logging.warning("Attempted to parse empty response text.")
+        return None
+    text = response_text.strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        logger.error(f"No JSON object in response: {response_text!r}")
         return None
     try:
-        cleaned_text = response_text.strip().lstrip('```json').rstrip('```').strip()
-        if not cleaned_text:
-             logging.warning("Response text was empty after cleaning markdown.")
-             return None
-        data = json.loads(cleaned_text)
-        if not isinstance(data, dict):
-             logging.warning(f"Parsed JSON is not a dictionary. Type: {type(data)}. Response: {cleaned_text}")
-             return None
-        return data
+        data = json.loads(text[start:end + 1])
     except json.JSONDecodeError as e:
-        logging.error(f"Error parsing JSON: {e}. Response text: '{response_text}'")
+        logger.error(f"Error parsing JSON: {e}. Response text: {response_text!r}")
         return None
-    except Exception as e:
-        logging.error(f"Unexpected error parsing JSON: {e}. Response text: '{response_text}'")
-        return None
+    return data if isinstance(data, dict) else None
 
 
-# _handle_api_call_result includes LOCAL_MODEL_NOT_FOUND handling
 def _handle_api_call_result(response_text, status_code, step_name, sentence_snippet):
-    """Helper function to handle results from API calls."""
+    """Returns (error_label, parsed_json, error_context); error_label is None on success."""
     if status_code != "SUCCESS":
-        logging.error(f"API call failed for {step_name} step ({status_code}) for: '{sentence_snippet}'")
+        logger.error(f"API call failed for {step_name} step ({status_code}) for: '{sentence_snippet}'")
         if "SAFETY_BLOCKED" in status_code:
             return "SAFETY_BLOCKED", None, f"API Call Blocked ({status_code})"
-        elif status_code == "LOCAL_MODEL_NOT_FOUND": # Check specific status
-             return "LOCAL_API_ERROR", None, f"Local LLM Error ({status_code})"
-        elif "LOCAL_MODEL" in status_code:
-             return "LOCAL_API_ERROR", None, f"Local LLM Error ({status_code})"
-        else:
-            return "APIERROR", None, f"API Call Failed ({status_code})"
-
-    response_json = parse_json_response(response_text)
-    if response_json is None:
-        logging.warning(f"JSON parsing failed for {step_name} step for: '{sentence_snippet}'. Raw Text: '{response_text}'")
+        return "APIERROR", None, f"API Call Failed ({status_code})"
+    data = parse_json_response(response_text)
+    if data is None:
         return "JSONERROR", None, "JSON Parse Error"
+    return None, data, None
 
-    return None, response_json, None # Success
+
+def _as_list(value):
+    return value if isinstance(value, list) else []
 
 
-# get_llm_category remains the same (uses Gemini)
+# --- Classification steps ---
+
 def get_llm_category(sentence, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
-    # ... (function body) ...
-    logging.info(f"Getting LLM category for: '{sentence[:50]}...'")
-    sentence_snippet = sentence[:50] + '...'
-    response_text, status_code = call_llm(FIRST_LEVEL_PROMPT, sentence, delay=delay, max_retries=max_retries, allow_local=False)
-    error_label, result_data, error_context = _handle_api_call_result(response_text, status_code, "category", sentence_snippet)
+    """Returns (category, keywords, context). category is action/thought/people/unknown or an error label."""
+    snippet = sentence[:50] + "..."
+    text, status = call_llm(FIRST_LEVEL_PROMPT, sentence, delay=delay, max_retries=max_retries)
+    error_label, data, error_context = _handle_api_call_result(text, status, "category", snippet)
     if error_label:
         return error_label, [], error_context
-    response_json = result_data
-    category_label = response_json.get("category", "Unknown").lower()
-    category_keywords = response_json.get("keywords", [])
-    if not isinstance(category_keywords, list):
-        logging.warning(f"Category keywords were not a list: {category_keywords}. Resetting.")
-        category_keywords = []
-    if category_label == "unknown":
-         logging.info(f"LLM returned 'Unknown' for category for: '{sentence_snippet}'")
-    logging.debug(f"Category result: Label='{category_label}', Keywords={category_keywords}")
-    return category_label, category_keywords, "Success"
+    return str(data.get("category", "unknown")).lower(), _as_list(data.get("keywords")), "Success"
 
 
-# get_llm_belbin_role remains the same (uses local if available)
-def get_llm_belbin_role(sentence, category_prompt_map=BELBIN_ROLE_PROMPTS, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
-    # ... (function body) ...
-    sentence_snippet = sentence[:50] + '...'
-    category_label, _, category_context = get_llm_category(sentence, delay=delay, max_retries=max_retries)
-    if category_label in ["JSONERROR", "APIERROR", "SAFETY_BLOCKED", "LOCAL_API_ERROR"]:
-        logging.error(f"Cannot get Belbin role due to error in category step ({category_label}) for: '{sentence_snippet}'")
-        return category_label, [], f"Error in Category Step: {category_context}"
-    category_lower = category_label.lower()
-    logging.info(f"Getting Belbin role (category: {category_lower}) for: '{sentence_snippet}'")
-    if category_lower == "unknown" or category_lower not in category_prompt_map:
-        logging.warning(f"Category '{category_lower}' is 'Unknown' or not in prompt map.")
+def get_llm_belbin_role(sentence, category=None, category_prompt_map=BELBIN_ROLE_PROMPTS,
+                        delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
+    """Returns (role, keywords, context). Classifies the category first unless one is passed in."""
+    snippet = sentence[:50] + "..."
+    if category is None:
+        category, _, category_context = get_llm_category(sentence, delay=delay, max_retries=max_retries)
+        if category in ERROR_LABELS:
+            return category, [], f"Error in Category Step: {category_context}"
+    category = str(category).lower()
+    if category not in category_prompt_map:
         return "Unknown", [], "Category Unknown or Not Mapped"
-    specific_prompt = category_prompt_map[category_lower]
-    response_text, status_code = call_llm(specific_prompt, sentence, delay=delay, max_retries=max_retries)
-    error_label, result_data, error_context = _handle_api_call_result(response_text, status_code, f"role (cat: {category_lower})", sentence_snippet)
+    text, status = call_llm(category_prompt_map[category], sentence, delay=delay, max_retries=max_retries)
+    error_label, data, error_context = _handle_api_call_result(text, status, f"role (cat: {category})", snippet)
     if error_label:
         return error_label, [], error_context
-    response_json = result_data
-    belbin_role_label = response_json.get("belbin_role", "Unknown")
-    belbin_role_keywords = response_json.get("belbin_role_keywords", [])
-    belbin_role_context = response_json.get("belbin_role_context", "Unknown")
-    if not isinstance(belbin_role_keywords, list):
-        logging.warning(f"Belbin role keywords were not a list: {belbin_role_keywords}. Resetting.")
-        belbin_role_keywords = []
-    if belbin_role_label.lower() == "unknown":
-         logging.info(f"LLM returned 'Unknown' for Belbin role (category {category_lower}) for: '{sentence_snippet}'")
-    logging.debug(f"Belbin Role result: Label='{belbin_role_label}', Keywords={belbin_role_keywords}, Context='{belbin_role_context}'")
-    return belbin_role_label, belbin_role_keywords, belbin_role_context
+    return (data.get("belbin_role", "Unknown"), _as_list(data.get("belbin_role_keywords")),
+            data.get("belbin_role_context", "Unknown"))
 
 
-# get_llm_synonyms remains the same (uses local if available)
+_NEEDS_TRAINING = {"model needs training", "need more training", "needs more training"}
+
+
 def get_llm_synonyms(sentence, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
-    # ... (function body) ...
-    logging.info(f"Getting LLM Belbin role via SYNONYM prompt for: '{sentence[:50]}...'")
-    sentence_snippet = sentence[:50] + '...'
-    response_text, status_code = call_llm(SYNONYM_PROMPT, sentence, delay=delay, max_retries=max_retries)
-    error_label, result_data, error_context = _handle_api_call_result(response_text, status_code, "synonym", sentence_snippet)
+    """Fallback: asks for any of the nine roles. Returns (role, keywords, context)."""
+    snippet = sentence[:50] + "..."
+    text, status = call_llm(SYNONYM_PROMPT, sentence, delay=delay, max_retries=max_retries)
+    error_label, data, error_context = _handle_api_call_result(text, status, "synonym", snippet)
     if error_label:
         return error_label, [], error_context
-    response_json = result_data
-    belbin_role_label = response_json.get("belbin_role", "Unknown")
-    if belbin_role_label.lower() == "need more training":
-         belbin_role_label = "Unknown"
-         logging.info(f"LLM synonym prompt returned 'Need More Training', mapped to 'Unknown'.")
-    belbin_role_keywords = response_json.get("belbin_role_keywords", [])
-    belbin_role_context = response_json.get("belbin_role_context", "Unknown")
-    if isinstance(belbin_role_context, str) and belbin_role_context.lower() == "need more training":
-        belbin_role_context = "Unknown"
-    if not isinstance(belbin_role_keywords, list):
-        logging.warning(f"Synonym keywords were not a list: {belbin_role_keywords}. Resetting.")
-        belbin_role_keywords = []
-    if belbin_role_label.lower() == "unknown":
-        logging.info(f"LLM returned 'Unknown' (or mapped equivalent) for synonym step for: '{sentence_snippet}'")
-    logging.debug(f"Synonym Role result: Label='{belbin_role_label}', Keywords={belbin_role_keywords}, Context='{belbin_role_context}'")
-    return belbin_role_label, belbin_role_keywords, belbin_role_context
+    role = data.get("belbin_role", "Unknown")
+    context = data.get("belbin_role_context", "Unknown")
+    if str(role).strip().lower() in _NEEDS_TRAINING:
+        role = "Unknown"
+    if isinstance(context, str) and context.strip().lower() in _NEEDS_TRAINING:
+        context = "Unknown"
+    return role, _as_list(data.get("belbin_role_keywords")), context
 
 
-# --- Optional/Unused Functions ---
-# ... (Keep these if needed, no changes required by local LLM integration) ...
+_TONES = ("positive", "neutral", "negative")
+
+
+def get_llm_tone(sentence, delay=DELAY_SECONDS, max_retries=MAX_RETRIES):
+    """Returns positive/neutral/negative, "unknown", or an error label."""
+    text, status = call_llm(TONE_PROMPT, sentence, delay=delay, max_retries=max_retries)
+    if status != "SUCCESS":
+        return "SAFETY_BLOCKED" if "SAFETY" in status else "APIERROR"
+    word = text.strip().strip(".").lower()
+    for tone in _TONES:
+        if word.startswith(tone):
+            return tone
+    return "unknown"

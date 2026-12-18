@@ -1,20 +1,13 @@
 # Install with: pip install -r requirements.txt
-# Upper bounds match the APIs the code was written against.
+# Core pipeline: main.py, evaluate.py, prepare_data.py, classify_chats.py.
+# The parked DistilBERT fine-tune (train.py) needs requirements-finetune.txt too.
 
 # Data handling
-pandas>=2.0,<3
-numpy>=1.24,<3
+pandas>=2.0,<4
+scikit-learn>=1.3          # fixed train/test split in prepare_data.py
 
-# LLM clients
-google-generativeai>=0.8   # Gemini API (category classification)
-openai>=1.0,<2             # OpenAI-compatible client for the local LLM (Ollama)
+# LLM clients (only the backend you use needs to work)
+anthropic>=0.40            # Claude
+openai>=1.0,<3             # OpenAI-compatible client for the local LLM (Ollama)
 requests>=2.31             # Local LLM server health check
-
-# Sentiment models and fine-tuning
-torch>=2.1                 # See https://pytorch.org/get-started/locally/ for CPU/CUDA builds
-transformers>=4.40,<4.46   # train.py uses evaluation_strategy, removed in 4.46
-accelerate>=0.26.0         # Required by transformers.Trainer (see train.log ImportError)
-
-# Data preparation and evaluation
-scikit-learn>=1.3
-imbalanced-learn>=0.12     # SMOTE in prepare_data.py
+google-genai>=1.0          # Gemini (replaces the deprecated google-generativeai)

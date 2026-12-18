@@ -25,7 +25,7 @@ jobs:
       - name: Install requirements (CPU-only torch to keep the job small)
         run: |
           python -m pip install --upgrade pip
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-finetune.txt
           pip check
 
       - name: Write a placeholder config.py (the real one holds an API key and is not committed)
@@ -52,7 +52,7 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"   # don't download models; this only checks packages
         run: |
-          for m in create_csv prompts utils prepare_data train main; do
+          for m in create_csv prompts utils prepare_data train main evaluate classify_chats; do
             echo "::group::import $m"
             python -c "import $m; print('$m OK')"
             echo "::endgroup::"
@@ -61,3 +61,6 @@ jobs:
       - name: Check the Trainer API that train.py relies on
         run: |
           python -c "from transformers import TrainingArguments; TrainingArguments(output_dir='/tmp/x', evaluation_strategy='epoch'); print('evaluation_strategy OK')"
+
+      - name: Unit and end-to-end tests (fake LLM, no network)
+        run: python -m unittest discover -s tests -v
