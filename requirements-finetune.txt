@@ -1,0 +1,6 @@
+# Only for the parked DistilBERT fine-tune in train.py.
+# pip install -r requirements.txt -r requirements-finetune.txt
+torch>=2.1                 # See https://pytorch.org/get-started/locally/ for CPU/CUDA builds
+transformers>=4.40,<4.46   # train.py uses evaluation_strategy, removed in 4.46
+accelerate>=0.26.0         # Required by transformers.Trainer
+numpy>=1.24,<3

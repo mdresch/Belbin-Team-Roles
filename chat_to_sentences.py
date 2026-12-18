@@ -38,10 +38,10 @@ def main(src, dst):
     rows = 0
     with open(dst, "w", newline="", encoding="utf-8") as out:
         writer = csv.writer(out)
-        writer.writerow(["sentence", "expected_role", "expected_tone", "belbin_category", "conversation"])
+        writer.writerow(["sentence", "category", "role", "tone", "conversation"])
         for title, text in user_messages(conversations):
             for sentence in split_sentences(text):
-                writer.writerow([sentence, "Unknown", "neutral", "unknown", title])
+                writer.writerow([sentence, "unknown", "Unknown", "unknown", title])
                 rows += 1
     print(f"Wrote {rows} sentences to {dst}")
 

@@ -1,4 +1,8 @@
 # train.py
+# PARKED: with ~270 labelled sentences across 27 role/tone classes this fine-tune
+# cannot learn much. Tone now comes from the LLM (TONE_PROMPT in main.py).
+# Revisit once there are a few thousand labelled sentences.
+# Needs: pip install -r requirements-finetune.txt
 import torch
 from transformers import (
     DistilBertForSequenceClassification,
@@ -26,20 +30,14 @@ logging.basicConfig(
     ],
 )
 
-def load_data(train_file="train.csv", test_file="test.csv"):
+def load_data(train_file="data/train.csv", test_file="data/test.csv"):
+    """Reads the fixed split written by prepare_data.py (sentence,category,role,tone)."""
     try:
-        train_df = pd.read_csv(train_file, header=None)
-        test_df = pd.read_csv(test_file, header=None)
-
-        # --- ROBUST COLUMN CHECK ---
-        if len(train_df.columns) != 4:
-            raise ValueError(f"train.csv has {len(train_df.columns)} columns, expected 4.")
-        if len(test_df.columns) != 4:
-            raise ValueError(f"test.csv has {len(test_df.columns)} columns, expected 4.")
-
-        train_df.columns = ['sentence', 'belbin_role', 'label', 'combined_label']
-        test_df.columns = ['sentence', 'belbin_role', 'label', 'combined_label']
-
+        train_df = pd.read_csv(train_file)
+        test_df = pd.read_csv(test_file)
+        for df in (train_df, test_df):
+            df.rename(columns={"role": "belbin_role", "tone": "label"}, inplace=True)
+            df["combined_label"] = df["belbin_role"] + "_" + df["label"]
         return train_df, test_df
     except Exception as e:
         logging.exception("Error loading data: %s", e)

@@ -1,0 +1,69 @@
+sentence,category,role,tone
+We need to ensure we stick to the agenda and achieve our objectives for this meeting.,action,Shaper,positive
+I have some data from a recent study that could be relevant to this discussion.,thought,Specialist,neutral
+Let's brainstorm some innovative marketing campaigns for the new product line.,thought,Plant,positive
+It's important that everyone feels heard and valued in this discussion.,people,Teamworker,positive
+I have the expertise to handle this specific aspect of the project.,thought,Specialist,positive
+I'm here to ensure team harmony and resolve any conflicts.,people,Teamworker,positive
+I'll explore all available options and bring back new ideas.,people,Resource Investigator,neutral
+We must ensure every detail is perfect before we finalize this.,action,Completer Finisher,positive
+Let's take a step back and analyze the potential consequences.,thought,Monitor Evaluator,neutral
+I'll investigate new opportunities and bring fresh perspectives to the team.,people,Resource Investigator,neutral
+Let's evaluate the pros and cons carefully before making a decision.,thought,Monitor Evaluator,neutral
+I have a groundbreaking idea that could transform our industry.,thought,Plant,positive
+I'll create a detailed roadmap to ensure successful implementation.,action,Implementer,positive
+Let's analyze the data from all angles to make an informed decision.,thought,Monitor Evaluator,neutral
+I'll put together a detailed plan to ensure smooth implementation.,action,Implementer,positive
+Coordinate team efforts.,people,Co-ordinator,positive
+We need to finalize the project plan by the end of this meeting.,action,Completer Finisher,positive
+We must make a decision on the budget allocation right now.,action,Shaper,positive
+Analyzing the risks involved in this strategy is crucial.,thought,Monitor Evaluator,neutral
+I'll ensure everyone is on the same page regarding their roles.,people,Co-ordinator,positive
+Let's create a detailed action plan for the next phase.,action,Implementer,positive
+Linda can dwell on technicalities and contribute on a limited front.,thought,Specialist,negative
+James might be prone to provocation in high-stress situations.,action,Shaper,neutral
+Alice is practical and turns ideas into actionable plans.,action,Implementer,positive
+Mark can be reluctant to delegate tasks to others.,action,Completer Finisher,negative
+John's enthusiasm is contagious and he always brings fresh ideas to the table.,people,Resource Investigator,positive
+Sarah's perceptiveness helps the team navigate complex interpersonal dynamics.,people,Teamworker,positive
+Sarah's reluctance to confront issues can sometimes lead to unresolved conflicts.,people,Teamworker,negative
+Michael's confidence in delegating tasks ensures that everyone knows their role.,people,Co-ordinator,positive
+I'm really excited about the new partnership opportunities I've discovered!,people,Resource Investigator,positive
+I might be delegating too much but it's important to distribute the workload.,people,Co-ordinator,neutral
+I might be too focused on my own ideas but I believe they have potential.,thought,Plant,neutral
+My expertise in this area is crucial for the success of our project.,thought,Specialist,positive
+I thrive under pressure and am ready to tackle any obstacles we face!,action,Shaper,positive
+I'm meticulous and will ensure that every detail is perfect before we finalize.,action,Completer Finisher,positive
+I enjoy helping the team navigate through any interpersonal issues.,people,Teamworker,positive
+I can help organize our tasks so everyone knows what they need to do.,people,Co-ordinator,positive
+I sometimes delegate tasks to avoid taking on too much myself.,people,Co-ordinator,neutral
+My innovative thinking often leads to breakthrough solutions.,thought,Plant,positive
+This plan is completely unrealistic and will never work.,thought,Monitor Evaluator,negative
+This idea is too radical and impractical for our current resources.,thought,Plant,negative
+This project is failing because we didn't explore enough options.,people,Resource Investigator,negative
+This idea is completely unoriginal and unlikely to succeed.,thought,Plant,negative
+Can we discuss the budget constraints?,people,Co-ordinator,neutral
+Your expertise is invaluable.,thought,Specialist,positive
+Fantastic work on the report!,action,Completer Finisher,positive
+This strategy needs improvement.,thought,Monitor Evaluator,negative
+This method may not be reliable.,thought,Monitor Evaluator,negative
+Fantastic work on the presentation!,action,Completer Finisher,positive
+We need to address the team's feedback.,people,Teamworker,neutral
+Your contributions are significant.,thought,Specialist,positive
+We should refine our strategy.,action,Implementer,neutral
+I think we should reassess our priorities.,action,Shaper,neutral
+I can assist with the market research.,people,Resource Investigator,positive
+Can we discuss the project timeline?,people,Co-ordinator,neutral
+We need to improve our collaboration.,people,Teamworker,neutral
+This strategy might not be effective.,thought,Monitor Evaluator,negative
+We should streamline our operations.,action,Implementer,neutral
+We need to enhance our communication.,people,Teamworker,neutral
+This plan may not be reliable.,thought,Monitor Evaluator,negative
+We should refine our approach.,action,Implementer,neutral
+I've identified some potential partners.,people,Resource Investigator,positive
+I believe we should reevaluate our strategy.,action,Shaper,neutral
+We're missing our deadlines.,action,Implementer,negative
+I'm concerned about the project's budget.,action,Shaper,negative
+Your knowledge is essential for this task.,thought,Specialist,positive
+I've found some potential collaborators.,people,Resource Investigator,positive
+Fantastic job on the analysis!,action,Completer Finisher,positive
