@@ -1,0 +1,21 @@
+[
+  {"uuid": "sample-1", "name": "Q3 launch push", "chat_messages": [
+    {"sender": "human", "text": "We need to finalize the launch plan today and stick to the agenda. I want a decision on the pricing by Friday so we can make it happen."},
+    {"sender": "assistant", "text": "Here is a draft agenda."},
+    {"sender": "human", "text": "Good. Push the team to get this done quickly, the deadline is not moving."}]},
+  {"uuid": "sample-2", "name": "Vendor comparison for payroll", "chat_messages": [
+    {"sender": "human", "text": "Compare these two payroll providers and list the pros and cons of each."},
+    {"sender": "assistant", "text": "Provider A ..."},
+    {"sender": "human", "text": "What are the risks if we switch mid-year? Please evaluate whether it is worth the cost."}]},
+  {"uuid": "sample-3", "name": "Proofread board report", "chat_messages": [
+    {"sender": "human", "content": [{"type": "text", "text": "Proofread this report and fix any typo you find. Double-check the figures in table 2 for accuracy before the final version goes out."}]}]},
+  {"uuid": "sample-4", "name": "New product ideas", "chat_messages": [
+    {"sender": "human", "text": "Let's brainstorm some unconventional ideas for a team-assessment app. What if the app learned from chat transcripts instead of questionnaires?"},
+    {"sender": "human", "text": "Give me a creative concept nobody has tried yet."}]},
+  {"uuid": "sample-5", "name": "Team offsite planning", "chat_messages": [
+    {"sender": "human", "text": "Help me assign roles and responsibilities for the offsite so everyone contributes. I want to delegate the logistics and keep the team aligned on the objectives."}]},
+  {"uuid": "sample-6", "name": "Find audit tooling", "chat_messages": [
+    {"sender": "human", "text": "Research what tools and vendors exist for tamper-evident audit logs. Find the latest options on the market and any contacts in my network who use them."}]},
+  {"uuid": "sample-7", "name": "Short ping", "chat_messages": [
+    {"sender": "human", "text": "ok"}]}
+]

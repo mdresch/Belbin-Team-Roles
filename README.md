@@ -158,3 +158,17 @@ The typical workflow is as follows:
 If the accuracy is low check the sentences.csv for correct labeling.
 Try increasing/decreasing the neutral_threshold.
 If this does not help add additional sentences to the training data.
+
+## Classifying your own chat history
+
+`classify_chats.py` labels each conversation in a chat export with a Belbin role and writes a summary. It runs offline by default (keyword scoring based on the role keywords in `prompts.py`, no API key or extra packages needed); add `--llm` to use the LLM pipeline in `utils.py` instead.
+
+```bash
+# 1. Export your data from claude.ai (Settings > Privacy > Export data) or ChatGPT and unzip it.
+# 2. Run the classifier on conversations.json:
+python classify_chats.py path/to/conversations.json            # writes output/chat_roles.csv and output/summary.md
+python classify_chats.py samples/sample_conversations.json --out-dir /tmp/demo   # try it on the sample
+python -m unittest tests/test_classify_chats.py
+```
+
+Only your own messages are read. The export and `output/` are git-ignored because they contain private conversations; keep them out of version control.
