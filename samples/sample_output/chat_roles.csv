@@ -1,0 +1,8 @@
+conversation_id,title,user_messages,sentences,sentences_matched,top_role,category,confidence,runner_up,top_evidence,scores
+sample-1,Q3 launch push,2,3,3,Shaper,action,0.67,Co-ordinator,agenda; need to; stick to; make it happen; deadline,"{""Shaper"": 6, ""Implementer"": 1, ""Co-ordinator"": 2}"
+sample-2,Vendor comparison for payroll,2,3,3,Monitor Evaluator,thought,1.0,,compare; pros and cons; risk; risks; evaluate,"{""Monitor Evaluator"": 5}"
+sample-3,Proofread board report,1,2,2,Completer Finisher,action,0.83,Resource Investigator,fix; proofread; typo; double-check; final version,"{""Completer Finisher"": 5, ""Resource Investigator"": 1}"
+sample-4,New product ideas,2,3,3,Plant,thought,0.78,Monitor Evaluator,brainstorm; idea; unconventional; unconventional idea; what if,"{""Plant"": 7, ""Monitor Evaluator"": 1, ""Co-ordinator"": 1}"
+sample-5,Team offsite planning,1,2,2,Co-ordinator,people,0.64,Implementer,assign; responsibilities; roles; align; delegate,"{""Shaper"": 1, ""Implementer"": 2, ""Monitor Evaluator"": 1, ""Co-ordinator"": 7}"
+sample-6,Find audit tooling,1,2,2,Resource Investigator,people,0.9,Specialist,research; tools; vendors; contacts; find,"{""Specialist"": 1, ""Resource Investigator"": 9}"
+sample-7,Short ping,1,0,0,Unclassified,,0.0,,,{}
