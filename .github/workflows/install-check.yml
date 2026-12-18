@@ -1,0 +1,63 @@
+name: Install check
+
+on:
+  push:
+    paths: ["requirements.txt", "**.py", ".github/workflows/install-check.yml"]
+  pull_request:
+    paths: ["requirements.txt", "**.py", ".github/workflows/install-check.yml"]
+  workflow_dispatch:
+
+jobs:
+  install-and-import:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install requirements (CPU-only torch to keep the job small)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+          pip check
+
+      - name: Write a placeholder config.py (the real one holds an API key and is not committed)
+        run: |
+          cat > config.py <<'PY'
+          GOOGLE_API_KEY = "placeholder"
+          GOOGLE_MODEL_NAME = "gemini-pro"
+          OUTPUT_CSV_PATH = "./out.csv"
+          LOG_LEVEL = "INFO"
+          DELAY_SECONDS = 0
+          MAX_RETRIES = 1
+          TRAIN_DATA_PATH = "train.csv"
+          VALIDATION_DATA_PATH = "validation.csv"
+          TEST_DATA_PATH = "test.csv"
+          FINE_TUNED_MODEL_PATH = "./fine_tuned_model"
+          BASE_MODEL_NAME = "distilbert-base-uncased"
+          NUM_LABELS = 27
+          LEARNING_RATE = 2e-5
+          NUM_EPOCHS = 1
+          BATCH_SIZE = 8
+          PY
+
+      - name: Import every script
+        env:
+          HF_HUB_OFFLINE: "1"   # don't download models; this only checks packages
+        run: |
+          for m in create_csv prompts utils prepare_data train main; do
+            echo "::group::import $m"
+            python -c "import $m; print('$m OK')"
+            echo "::endgroup::"
+          done
+
+      - name: Check the Trainer API that train.py relies on
+        run: |
+          python -c "from transformers import TrainingArguments; TrainingArguments(output_dir='/tmp/x', evaluation_strategy='epoch'); print('evaluation_strategy OK')"
