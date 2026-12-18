@@ -235,14 +235,15 @@ def summary_markdown(results, method):
         "| Role | Category | Chats | Share of chats | Share of all keyword evidence |",
         "|---|---|---|---|---|",
     ]
-    for role in sorted(ROLES, key=lambda r: (-counts[r], -weight[r])):
+    order = sorted(ROLES, key=lambda r: (-counts[r], -weight[r], ROLES.index(r)))
+    for role in order:
         share = counts[role] / len(labelled) if labelled else 0
         lines.append(f"| {role} | {CATEGORY[role]} | {counts[role]} | {share:.0%} | {weight[role] / wsum:.0%} |")
     lines += ["", "## Category balance", ""]
     for cat in ("action", "thought", "people"):
         lines.append(f"- {cat.title()}: {cats[cat]} chats")
     if labelled:
-        lead = [r for r, _ in counts.most_common(3)]
+        lead = [r for r in order if counts[r]][:3]
         lines += ["", "## Reading", "",
                   f"Your most frequent roles are {', '.join(lead)}. "
                   "Roles with little or no evidence may be ones you rarely use when talking to an AI "

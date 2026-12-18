@@ -24,7 +24,7 @@ Method: offline keyword scoring. Conversations: 7, labelled: 6, unclassified: 1.
 
 ## Reading
 
-Your most frequent roles are Shaper, Monitor Evaluator, Completer Finisher. Roles with little or no evidence may be ones you rarely use when talking to an AI assistant, not necessarily ones you lack in a team.
+Your most frequent roles are Co-ordinator, Resource Investigator, Shaper. Roles with little or no evidence may be ones you rarely use when talking to an AI assistant, not necessarily ones you lack in a team.
 
 ## Conversations
 
