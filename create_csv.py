@@ -1,13 +1,22 @@
 # create_csv.py
+"""Write the hard-coded sentence list below to a CSV in the dataset schema.
+
+It writes sentences_generated.csv by default so it never overwrites the
+curated sentences.csv. To add these rows to the dataset, append them to
+sentences.csv and run prepare_data.py (it dedupes and re-splits).
+"""
 import csv
 
-def create_sentences_csv(data, filename="sentences.csv"):
-    """Creates a CSV file from a list of (sentence, belbin_role, role_sentiment) tuples."""
+from prepare_data import ROLE_TO_CATEGORY
+
+
+def create_sentences_csv(data, filename="sentences_generated.csv"):
+    """Writes (sentence, belbin_role, tone) tuples as sentence,category,role,tone with a header."""
     with open(filename, 'w', newline='', encoding='utf-8') as csvfile:
         writer = csv.writer(csvfile)
-        # No header row needed
-        for sentence, belbin_role, role_sentiment in data:
-            writer.writerow([sentence, belbin_role, role_sentiment])
+        writer.writerow(["sentence", "category", "role", "tone"])
+        for sentence, belbin_role, tone in data:
+            writer.writerow([sentence, ROLE_TO_CATEGORY[belbin_role], belbin_role, tone.lower()])
     print(f"Created CSV file: {filename}")
 
 # Your CLEAN data (replace this with your complete, corrected list)

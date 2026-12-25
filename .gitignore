@@ -2,3 +2,5 @@ config.py
 __pycache__/
 output/
 conversations*.json
+sentences_generated.csv
+results/
